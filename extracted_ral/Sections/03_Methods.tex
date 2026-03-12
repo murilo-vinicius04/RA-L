@@ -1,0 +1,59 @@
+
+
+\subsection{Camera-Based Motion Capture System}
+
+To track the operator's movements for teleoperation without wearable sensors, the system employs an Intel RealSense D455 RGB-D camera \cite{realsense_d455}. Operating at 30\,Hz, the D455 captures synchronized color and depth images. While this specific model is used, the framework is agnostic to the sensor and can operate with any RGB-D camera. The direct use of spatial depth data inherently eliminates the need for the external fiducial markers that defined the coordinate frame in our previous work \cite{da_silva2025vision}.
+
+\subsubsection{Body Tracking and Frame Estimation}
+
+The RGB stream is processed by MediaPipe Pose \cite{mediapipe} to extract 33 skeletal landmarks. We utilize the shoulders ($\mathbf{p}_{\text{sh}}$), hips ($\mathbf{p}_{\text{hp}}$), ankles ($\mathbf{p}_{\text{ak}}$), and right wrist ($\mathbf{p}_{\text{wr}}$). Each 2D landmark $(u, v)$ is deprojected to a 3D point $\mathbf{p}_{\text{cam}}$ in the camera frame using the camera intrinsics $(f_x, f_y, c_x, c_y)$ and the median depth $d$ from an aligned $5 \times 5$ pixel neighborhood:
+\begin{equation}
+\mathbf{p}_{\text{cam}} = \begin{bmatrix} (u - c_x)\,d / f_x \\ (v - c_y)\,d / f_y \\ d \end{bmatrix}.
+\label{eq:deprojection}
+\end{equation}
+
+Instead of relying on a static external marker, we construct a dynamic, body-centered reference frame $\{B\}$ directly from the user's skeletal features. To ensure robustness against partial occlusions, the frame axes ($\hat{\mathbf{x}}, \hat{\mathbf{y}}, \hat{\mathbf{z}}$) and origin are computed using a hierarchical fallback scheme. When the full body is visible, the vertical axis $\hat{\mathbf{u}}$ is derived from the ankle-to-shoulder vector and the origin is placed at the torso centroid. If the lower body is occluded, the system defaults to the hip-to-shoulder vector (Level 2) or the camera's fixed vertical axis (Level 3). The frame's lateral axis $\hat{\mathbf{x}}$ is always spanned by the shoulders, and the remaining axes follow from successive cross products:
+\begin{equation}
+\hat{\mathbf{x}} = \frac{\mathbf{p}_{\text{sh}_R} - \mathbf{p}_{\text{sh}_L}}{\|\mathbf{p}_{\text{sh}_R} - \mathbf{p}_{\text{sh}_L}\|}\,, \quad
+\hat{\mathbf{z}} = -\frac{\hat{\mathbf{x}} \times \hat{\mathbf{u}}}{\|\hat{\mathbf{x}} \times \hat{\mathbf{u}}\|}\,, \quad
+\hat{\mathbf{y}} = \hat{\mathbf{x}} \times \hat{\mathbf{z}}\,.
+\label{eq:body_frame}
+\end{equation}
+The origin is then shifted to align with the right shoulder projection, mimicking the robot's arm base. 
+
+To mitigate depth noise, jumping artifacts exceeding 0.40\,m between consecutive frames or violating a maximum plausible physiological velocity of 1.5\,m/s are rejected. Valid skeletal updates are then smoothed using an Exponential Moving Average (EMA) filter ($\alpha \in [0.3, 0.5]$), while an independent angular filter rejects axis direction changes exceeding 30$^\circ$ per frame.
+
+\subsubsection{End-Effector Command Generation}
+
+The tracked wrist landmark is transformed into the body frame as $\mathbf{p}_{\text{wr}}^{B}$ using the body frame rotation $R_B$ and origin $\mathbf{o}_B$. This coordinate is linearly scaled ($s \approx 1.51$) to account for the physical reach difference between a typical human arm ($\approx$650\,mm) and the Spot manipulator ($\approx$984\,mm):
+\begin{equation}
+\mathbf{p}_{\text{target}}^{\text{robot}} = s\, R_B^\top\,(\mathbf{p}_{\text{wr}}^{\text{cam}} - \mathbf{o}_B) + \Delta\mathbf{p}_{\text{sh}}\,,
+\label{eq:target_pose}
+\end{equation}
+where $\Delta\mathbf{p}_{\text{sh}}$ is the known shoulder joint position in the robot's URDF.
+
+For orientation and grasp control, MediaPipe Hands \cite{mediapipe} isolates 21 hand landmarks. These are smoothed via a One-Euro filter \cite{one_euro_filter} ($f_c = 0.4$\,Hz, $\beta = 0.1$) to ensure low latency during motion and stability at rest. As in \cite{da_silva2025vision}, the gripper’s roll angle $\phi$ is determined by the palm's normal vector $\mathbf{n}$, computed from the cross product of the vectors spanning the wrist ($\mathbf{p}_0$) and the metacarpophalangeal joints of the index ($\mathbf{p}_5$) and little ($\mathbf{p}_{17}$) fingers:
+\begin{equation}
+\mathbf{n} = \frac{(\mathbf{p}_{17} - \mathbf{p}_{0}) \times (\mathbf{p}_5 - \mathbf{p}_{17})}{\|(\mathbf{p}_{17} - \mathbf{p}_{0}) \times (\mathbf{p}_5 - \mathbf{p}_{17})\|}\,,\quad \phi = \text{atan2}(n_y, n_x)\,.
+\label{eq:roll}
+\end{equation}
+
+A dedicated gesture recognition module triggers discrete gripper open/close commands when \textit{Open Palm} or \textit{Closed Fist} gestures are detected, briefly freezing the orientation command during grasps to ensure stability.
+
+\subsection{Real-time 3D reconstruction from onboard stereo cameras}
+
+nvblox \cite{nvidia2022nvblox}, a GPU-accelerated TSDF/ESDF library    .
+
+
+\subsection{Control Framework}
+
+\subsubsection{User input} 
+
+\subsubsection{Obstacle avoidance}   cuRobo \cite{curobo_icra23}
+
+
+\subsubsection{Manual Teleoperation Mode}
+
+\subsubsection{Semi-Autonomous Grasping Mode}
+
+\subsection{Implementation Details}
